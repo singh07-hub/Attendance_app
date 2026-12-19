@@ -1,4 +1,4 @@
 Attendance App developing by,
-1)Ahishek Singh R
-2)Dinesh Harhsa
+1)Abishek Singh R
+2)Dinesh M
 3)Ajaykrishna A 
