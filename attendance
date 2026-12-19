@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Attendance App</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 780px; margin: 2rem auto; padding: 0 1rem; background: #f7f8fa; color: #1f2937; }
+    .card { background: #fff; border-radius: 10px; padding: 1.25rem; box-shadow: 0 2px 8px rgba(0,0,0,.06); margin-bottom: 1rem; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+    input, button { padding: .55rem .8rem; border-radius: 6px; border: 1px solid #d1d5db; font-size: .95rem; }
+    button { cursor: pointer; background: #2563eb; color: #fff; border: none; }
+    button.secondary { background: #e5e7eb; color: #111827; }
+    button.present { background: #16a34a; }
+    button.absent { background: #dc2626; }
+    table { width: 100%; border-collapse: collapse; margin-top: .75rem; }
+    th, td { text-align: left; padding: .6rem; border-bottom: 1px solid #e5e7eb; }
+    .badge { padding: .2rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 600; }
+    .p { background: #dcfce7; color: #166534; }
+    .a { background: #fee2e2; color: #991b1b; }
+    .u { background: #f3f4f6; color: #374151; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Attendance Tracker</h2>
+    <div class="row">
+      <label>Date: <input type="date" id="dateInput" /></label>
+      <input type="text" id="studentInput" placeholder="Add student name..." />
+      <button id="addBtn">Add Student</button>
+      <button class="secondary" id="exportBtn">Export CSV</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" id="summary"></div>
+    <table>
+      <thead>
+        <tr>
+          <th>Student</th>
+          <th>Status</th>
+          <th>Overall %</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="rosterBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'attendance_app_v1';
+    const state = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"students":[],"records":{}}');
+
+    const dateInput = document.getElementById('dateInput');
+    const studentInput = document.getElementById('studentInput');
+    const rosterBody = document.getElementById('rosterBody');
+    const summaryEl = document.getElementById('summary');
+
+    dateInput.value = new Date().toISOString().slice(0, 10);
+
+    function save() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getDayMap(date) {
+      if (!state.records[date]) state.records[date] = {};
+      return state.records[date];
+    }
+
+    function calcPercent(name) {
+      let present = 0, total = 0;
+      for (const day of Object.values(state.records)) {
+        const status = day[name];
+        if (status === 'P' || status === 'A') {
+          total++;
+          if (status === 'P') present++;
+        }
+      }
+      return total ? `${Math.round((present / total) * 100)}% (${present}/${total})` : '—';
+    }
+
+    function render() {
+      const date = dateInput.value;
+      const dayMap = getDayMap(date);
+      let pCount = 0, aCount = 0;
+
+      rosterBody.innerHTML = '';
+      state.students.forEach((name) => {
+        const status = dayMap[name] || 'U';
+        if (status === 'P') pCount++;
+        if (status === 'A') aCount++;
+
+        const badgeClass = status === 'P' ? 'p' : status === 'A' ? 'a' : 'u';
+        const badgeText = status === 'P' ? 'Present' : status === 'A' ? 'Absent' : 'Unmarked';
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${name}</td>
+          <td><span class="badge ${badgeClass}">${badgeText}</span></td>
+          <td>${calcPercent(name)}</td>
+          <td class="row">
+            <button class="present" data-name="${name}" data-status="P">Present</button>
+            <button class="absent" data-name="${name}" data-status="A">Absent</button>
+          </td>
+        `;
+        rosterBody.appendChild(tr);
+      });
+
+      summaryEl.innerHTML = `
+        <strong>Total:</strong> ${state.students.length}
+        <strong>Present:</strong> ${pCount}
+        <strong>Absent:</strong> ${aCount}
+      `;
+    }
+
+    document.getElementById('addBtn').addEventListener('click', () => {
+      const name = studentInput.value.trim();
+      if (!name || state.students.includes(name)) return;
+      state.students.push(name);
+      studentInput.value = '';
+      save();
+      render();
+    });
+
+    rosterBody.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-name]');
+      if (!btn) return;
+      const dayMap = getDayMap(dateInput.value);
+      dayMap[btn.dataset.name] = btn.dataset.status;
+      save();
+      render();
+    });
+
+    dateInput.addEventListener('change', render);
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const date = dateInput.value;
+      const dayMap = getDayMap(date);
+      const rows = [['Date', 'Student', 'Status', 'Overall Attendance']];
+      state.students.forEach((name) => {
+        rows.push([date, name, dayMap[name] || 'U', calcPercent(name)]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `attendance-${date}.csv`;
+      a.click();
+    });
+
+    render();
+  </script>
+</body>
+</html>
